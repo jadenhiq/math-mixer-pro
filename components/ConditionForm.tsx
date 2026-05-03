@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { topicKey } from "@/lib/generatedTopics";
 import type { ConditionInput, Difficulty, Topic } from "@/types";
 import { DIFFICULTY_LABEL } from "@/types";
 
@@ -23,6 +24,7 @@ export default function ConditionForm({
   gradeTopics,
   gradeTopicsLoading,
   gradeTopicsError,
+  generatedTopicKeys,
 }: {
   value: ConditionInput;
   onChange: (v: ConditionInput) => void;
@@ -34,6 +36,7 @@ export default function ConditionForm({
   gradeTopics: Topic[];
   gradeTopicsLoading: boolean;
   gradeTopicsError: string | null;
+  generatedTopicKeys: string[];
 }) {
   return (
     <div className="bg-white rounded-2xl shadow-sm border border-slate-200 p-6 space-y-5">
@@ -68,6 +71,7 @@ export default function ConditionForm({
         onPick={onPickGradeTopic}
         onRegenerate={onRegenerateGradeTopics}
         onDelete={onDeleteGradeTopic}
+        generatedTopicKeys={generatedTopicKeys}
       />
 
       <div>
@@ -123,6 +127,7 @@ function GradeTopicStrip({
   onPick,
   onRegenerate,
   onDelete,
+  generatedTopicKeys,
 }: {
   grade: string;
   loading: boolean;
@@ -131,9 +136,10 @@ function GradeTopicStrip({
   onPick: (t: Topic) => void;
   onRegenerate: () => void;
   onDelete: (id: string) => void;
+  generatedTopicKeys: string[];
 }) {
-  if (!grade) return null;
   const list = topics ?? [];
+  const generatedSet = new Set(generatedTopicKeys);
 
   const [elapsed, setElapsed] = useState(0);
   useEffect(() => {
@@ -214,23 +220,50 @@ function GradeTopicStrip({
                 aria-hidden
               />
             ))}
-          {list.map((t) => (
+          {list.map((t) => {
+            const generated = generatedSet.has(topicKey(t));
+            return (
             <li key={t.id ?? t.title} className="relative group">
               <button
                 onClick={() => onPick(t)}
-                className="w-full text-left bg-white hover:bg-brand-50 border border-brand-100 hover:border-brand-400 rounded-lg p-3 pr-8 transition"
+                disabled={generated}
+                title={generated ? "이미 문제를 생성한 주제입니다." : undefined}
+                className={`w-full text-left border rounded-lg p-3 pr-8 transition ${
+                  generated
+                    ? "bg-slate-100 border-slate-200 text-slate-400 cursor-not-allowed opacity-70"
+                    : "bg-white hover:bg-brand-50 border-brand-100 hover:border-brand-400"
+                }`}
               >
                 <div className="flex items-start justify-between gap-2">
-                  <div className="font-medium text-slate-800 text-sm">
+                  <div
+                    className={`font-medium text-sm ${
+                      generated ? "text-slate-400" : "text-slate-800"
+                    }`}
+                  >
                     {t.title}
                   </div>
+                  {generated && (
+                    <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-slate-200 text-slate-500">
+                      생성 완료
+                    </span>
+                  )}
                   {t.concept && (
-                    <span className="shrink-0 text-[10px] px-1.5 py-0.5 rounded-full bg-brand-100 text-brand-700">
+                    <span
+                      className={`shrink-0 text-[10px] px-1.5 py-0.5 rounded-full ${
+                        generated
+                          ? "bg-slate-200 text-slate-500"
+                          : "bg-brand-100 text-brand-700"
+                      }`}
+                    >
                       {t.concept}
                     </span>
                   )}
                 </div>
-                <div className="text-xs text-slate-600 mt-1 line-clamp-2">
+                <div
+                  className={`text-xs mt-1 line-clamp-2 ${
+                    generated ? "text-slate-400" : "text-slate-600"
+                  }`}
+                >
                   {t.summary}
                 </div>
               </button>
@@ -249,7 +282,8 @@ function GradeTopicStrip({
                 </button>
               )}
             </li>
-          ))}
+          );
+          })}
         </ul>
       )}
       <p className="text-[11px] text-slate-500 mt-2">

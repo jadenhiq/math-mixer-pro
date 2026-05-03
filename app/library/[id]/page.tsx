@@ -5,7 +5,9 @@ import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import Header from "@/components/Header";
 import ProblemView from "@/components/ProblemView";
+import ShareDialog from "@/components/ShareDialog";
 import SettingsModal from "@/components/SettingsModal";
+import { getShareUrl } from "@/lib/share";
 import {
   deleteProblem,
   getProblem,
@@ -20,6 +22,8 @@ export default function LibraryItemPage() {
 
   const [item, setItem] = useState<StoredProblem | null | "missing">(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [savedFlash, setSavedFlash] = useState(false);
 
   useEffect(() => {
@@ -52,6 +56,26 @@ export default function LibraryItemPage() {
     const next = prompt("제목을 수정하세요", item.title);
     if (!next || !next.trim()) return;
     setItem({ ...item, title: next.trim() });
+  }
+
+  async function createShare(title: string) {
+    if (!item || item === "missing") return;
+    const res = await fetch("/api/share", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title,
+        condition: item.condition,
+        topic: item.topic,
+        problem: item.problem,
+        imageData: item.imageData,
+        sourceProblemId: item.id,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || "공유 링크 생성 실패");
+    const shared = data.shared;
+    setShareUrl(getShareUrl(shared.id));
   }
 
   if (item === null) {
@@ -116,6 +140,10 @@ export default function LibraryItemPage() {
           imageData={item.imageData}
           imageLoading={false}
           onSave={saveChanges}
+          onShare={() => {
+            setShareUrl(null);
+            setShareOpen(true);
+          }}
           extraHeaderActions={
             <button
               onClick={renameTitle}
@@ -130,6 +158,13 @@ export default function LibraryItemPage() {
       <SettingsModal
         open={settingsOpen}
         onClose={() => setSettingsOpen(false)}
+      />
+      <ShareDialog
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        defaultTitle={item.title}
+        shareUrl={shareUrl}
+        onCreate={createShare}
       />
     </div>
   );

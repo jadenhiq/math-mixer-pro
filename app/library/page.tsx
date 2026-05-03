@@ -11,6 +11,7 @@ import {
   listFolders,
   listProblems,
 } from "@/lib/storage";
+import { renderMathTextHtml } from "@/lib/mathText";
 import type { Folder, StoredProblem } from "@/types";
 import { DIFFICULTY_LABEL } from "@/types";
 
@@ -382,6 +383,16 @@ function buildPrintHtml(problems: StoredProblem[]): string {
     .text { flex: 1; font-size: 10.5pt; line-height: 1.55; }
     .label { font-size: 8.5pt; color: #2563eb; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; margin-top: 8pt; margin-bottom: 2pt; }
     .answer { margin-top: 10pt; padding: 8pt 10pt; background: #f8fafc; border-left: 3px solid #2563eb; border-radius: 4pt; font-size: 10pt; }
+    .mm-math { display: inline-flex; align-items: center; gap: 0.12em; vertical-align: -0.12em; font-family: 'Cambria Math','Times New Roman',serif; font-size: 1.05em; line-height: 1.25; white-space: nowrap; }
+    .mm-math sup, .mm-math sub { font-size: 0.72em; line-height: 0; }
+    .mm-frac { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0.9em; margin: 0 0.08em; vertical-align: middle; line-height: 1; }
+    .mm-num, .mm-den { display: block; padding: 0 0.18em; text-align: center; line-height: 1.05; }
+    .mm-num { border-bottom: 1px solid currentColor; }
+    .mm-den { padding-top: 0.12em; }
+    .mm-sqrt { display: inline-flex; align-items: stretch; margin: 0 0.08em; }
+    .mm-root { padding-right: 0.03em; font-size: 1.12em; }
+    .mm-radicand { border-top: 1px solid currentColor; padding: 0.02em 0.12em 0; }
+    .mm-box { display: inline-flex; width: 0.95em; height: 0.95em; align-items: center; justify-content: center; vertical-align: -0.1em; font-family: 'Cambria Math','Times New Roman',serif; font-size: 1.05em; line-height: 1; }
   `;
   const body = problems
     .map((p) => {
@@ -398,16 +409,16 @@ function buildPrintHtml(problems: StoredProblem[]): string {
           ${img}
           <div class="text">
             <div class="label">지문</div>
-            <div>${escapeHtml(p.problem.passage).replace(/\n/g, "<br/>")}</div>
+            <div>${renderMathTextHtml(p.problem.passage)}</div>
             <div class="label">문제</div>
-            <div><strong>${escapeHtml(p.problem.question).replace(/\n/g, "<br/>")}</strong></div>
+            <div><strong>${renderMathTextHtml(p.problem.question)}</strong></div>
           </div>
         </div>
         <div class="answer">
           <div class="label" style="color:#334155">정답</div>
-          <div>${escapeHtml(p.problem.answer)}</div>
+          <div>${renderMathTextHtml(p.problem.answer)}</div>
           <div class="label" style="color:#334155">해설</div>
-          <div>${escapeHtml(p.problem.explanation).replace(/\n/g, "<br/>")}</div>
+          <div>${renderMathTextHtml(p.problem.explanation)}</div>
         </div>
       </article>`;
     })

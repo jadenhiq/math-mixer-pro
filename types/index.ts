@@ -43,6 +43,34 @@ export interface StoredProblem {
   tags: string[];
 }
 
+export interface SharedProblem {
+  id: string;
+  createdAt: number;
+  updatedAt: number;
+  title: string;
+  condition: ConditionInput;
+  topic: Topic;
+  problem: ProblemText;
+  imageData: string | null;
+  sourceProblemId: string | null;
+}
+
+export interface ShareAttempt {
+  id: string;
+  shareId: string;
+  studentName: string;
+  answer: string;
+  isCorrect: boolean;
+  score: number;
+  maxScore: number;
+  seconds: number;
+  submittedAt: number;
+}
+
+export interface RankedShareAttempt extends ShareAttempt {
+  rank: number;
+}
+
 export interface Folder {
   id: string;
   name: string;

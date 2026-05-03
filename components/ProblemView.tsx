@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import MathText from "@/components/MathText";
 import type { ConditionInput, ProblemText, Topic } from "@/types";
 import { DIFFICULTY_LABEL } from "@/types";
 
@@ -14,6 +15,7 @@ export default function ProblemView({
   imageLoading,
   onRegenerateImage,
   onSave,
+  onShare,
   onReset,
   saveLabel,
   extraHeaderActions,
@@ -27,6 +29,7 @@ export default function ProblemView({
   imageLoading: boolean;
   onRegenerateImage?: () => void;
   onSave: () => void;
+  onShare?: () => void;
   onReset?: () => void;
   saveLabel?: string;
   extraHeaderActions?: React.ReactNode;
@@ -106,9 +109,9 @@ export default function ProblemView({
                 className="w-full min-h-[120px] rounded-lg border border-slate-300 p-3 text-sm"
               />
             ) : (
-              <p className="whitespace-pre-wrap text-slate-800 leading-relaxed">
+              <MathText className="block text-slate-800 leading-relaxed">
                 {problem.passage}
-              </p>
+              </MathText>
             )}
           </Section>
 
@@ -120,9 +123,9 @@ export default function ProblemView({
                 className="w-full min-h-[80px] rounded-lg border border-slate-300 p-3 text-sm"
               />
             ) : (
-              <p className="whitespace-pre-wrap text-slate-800 leading-relaxed font-medium">
+              <MathText className="block text-slate-800 leading-relaxed font-medium">
                 {problem.question}
-              </p>
+              </MathText>
             )}
           </Section>
 
@@ -143,7 +146,9 @@ export default function ProblemView({
                       className="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm"
                     />
                   ) : (
-                    <p className="text-slate-800 font-medium">{problem.answer}</p>
+                    <MathText className="block text-slate-800 font-medium">
+                      {problem.answer}
+                    </MathText>
                   )}
                 </Section>
                 <Section title="해설">
@@ -154,9 +159,9 @@ export default function ProblemView({
                       className="w-full min-h-[120px] rounded-lg border border-slate-300 p-3 text-sm"
                     />
                   ) : (
-                    <p className="whitespace-pre-wrap text-slate-800 leading-relaxed">
+                    <MathText className="block text-slate-800 leading-relaxed">
                       {problem.explanation}
-                    </p>
+                    </MathText>
                   )}
                 </Section>
               </div>
@@ -172,6 +177,14 @@ export default function ProblemView({
         >
           PDF / 인쇄
         </button>
+        {onShare && (
+          <button
+            onClick={onShare}
+            className="px-4 py-2 rounded-lg text-sm border border-emerald-300 text-emerald-700 hover:bg-emerald-50"
+          >
+            학생 공유
+          </button>
+        )}
         <button
           onClick={onSave}
           className="px-4 py-2 rounded-lg text-sm bg-brand-600 text-white hover:bg-brand-700"
