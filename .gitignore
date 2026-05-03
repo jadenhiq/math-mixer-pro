@@ -12,6 +12,7 @@ yarn-error.log*
 *.pem
 .vercel
 .claude/
+.data/
 .next-dev-*.log
 next-env.d.ts
 tsconfig.tsbuildinfo

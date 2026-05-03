@@ -6,6 +6,7 @@ import Header from "@/components/Header";
 import LoadingScreen from "@/components/LoadingScreen";
 import ProblemView from "@/components/ProblemView";
 import SaveDialog from "@/components/SaveDialog";
+import ShareDialog from "@/components/ShareDialog";
 import SettingsModal from "@/components/SettingsModal";
 import TopicSelector from "@/components/TopicSelector";
 import {
@@ -13,8 +14,20 @@ import {
   prependGradeTopics,
   readGradeTopics,
 } from "@/lib/gradeTopics";
+import {
+  markGeneratedTopic,
+  readGeneratedTopicKeys,
+  topicKey,
+} from "@/lib/generatedTopics";
 import { loadSettings } from "@/lib/settings";
-import { saveProblem, uid } from "@/lib/storage";
+import { getShareUrl } from "@/lib/share";
+import {
+  getOrCreateFolder,
+  getProblem,
+  RECENT_GENERATED_FOLDER_NAME,
+  saveProblem,
+  uid,
+} from "@/lib/storage";
 import type { ConditionInput, ProblemText, Settings, Topic } from "@/types";
 
 type Stage = "input" | "topics" | "generating" | "result";
@@ -34,7 +47,13 @@ export default function HomePage() {
   const [imageLoading, setImageLoading] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [saveOpen, setSaveOpen] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
+  const [shareUrl, setShareUrl] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [autoSavedProblemId, setAutoSavedProblemId] = useState<string | null>(
+    null
+  );
+  const [generatedTopicKeys, setGeneratedTopicKeys] = useState<string[]>([]);
 
   const [gradeTopics, setGradeTopics] = useState<Topic[]>([]);
   const [gradeTopicsLoading, setGradeTopicsLoading] = useState(false);
@@ -50,6 +69,10 @@ export default function HomePage() {
     }
     return s;
   }
+
+  useEffect(() => {
+    setGeneratedTopicKeys(readGeneratedTopicKeys());
+  }, []);
 
   // On grade change: load stored list from localStorage. If this grade has
   // never been fetched before (key missing), kick off a one-time auto-fetch.
@@ -162,6 +185,10 @@ export default function HomePage() {
   }
 
   function pickGradeTopic(t: Topic) {
+    if (generatedTopicKeys.includes(topicKey(t))) {
+      setError("이미 문제를 생성한 주제입니다. 다른 주제를 선택하세요.");
+      return;
+    }
     const concept = t.concept?.trim();
     if (!concept) {
       setError("추천 주제에 개념 정보가 없습니다. 개념을 직접 입력 후 다시 시도하세요.");
@@ -174,6 +201,10 @@ export default function HomePage() {
 
   async function generateProblem(t: Topic, condOverride?: ConditionInput) {
     setError(null);
+    if (generatedTopicKeys.includes(topicKey(t))) {
+      setError("이미 문제를 생성한 주제입니다. 다른 주제를 선택하세요.");
+      return;
+    }
     const s = requireKeys();
     if (!s) return;
     const cond = condOverride ?? condition;
@@ -193,17 +224,69 @@ export default function HomePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "문제 생성 실패");
       const generated: ProblemText = data.problem;
+      let storedProblemId: string | null = null;
+      try {
+        storedProblemId = await saveRecentGeneratedProblem(generated, t, cond);
+      } catch (storageError) {
+        setError(
+          storageError instanceof Error
+            ? storageError.message
+            : String(storageError)
+        );
+      }
+      setGeneratedTopicKeys(markGeneratedTopic(t));
       setProblem(generated);
       setImageData(null);
       setStage("result");
-      void generateImage(generated.imagePrompt, s);
+      void generateImage(generated.imagePrompt, s, {
+        storedProblemId,
+        problem: generated,
+        topic: t,
+        condition: cond,
+      });
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
       setStage("topics");
     }
   }
 
-  async function generateImage(prompt: string, override?: Settings) {
+  async function saveRecentGeneratedProblem(
+    generated: ProblemText,
+    pickedTopic: Topic,
+    cond: ConditionInput
+  ): Promise<string> {
+    const folder = await getOrCreateFolder(RECENT_GENERATED_FOLDER_NAME);
+    const id = uid();
+    await saveProblem({
+      id,
+      createdAt: Date.now(),
+      title: pickedTopic.title || "최근 생성 문제",
+      condition: cond,
+      topic: pickedTopic,
+      problem: generated,
+      imageData: null,
+      folderId: folder.id,
+      tags: [
+        cond.concept,
+        cond.difficulty,
+        ...(pickedTopic.tags ?? []),
+        RECENT_GENERATED_FOLDER_NAME,
+      ].filter(Boolean),
+    });
+    setAutoSavedProblemId(id);
+    return id;
+  }
+
+  async function generateImage(
+    prompt: string,
+    override?: Settings,
+    persist?: {
+      storedProblemId: string | null;
+      problem: ProblemText;
+      topic: Topic;
+      condition: ConditionInput;
+    }
+  ) {
     const s = override ?? loadSettings();
     if (!s.geminiApiKey) return;
     setImageLoading(true);
@@ -220,6 +303,18 @@ export default function HomePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "이미지 생성 실패");
       setImageData(data.imageData);
+      if (persist?.storedProblemId) {
+        const existing = await getProblem(persist.storedProblemId);
+        if (existing) {
+          await saveProblem({
+            ...existing,
+            condition: persist.condition,
+            topic: persist.topic,
+            problem: persist.problem,
+            imageData: data.imageData,
+          });
+        }
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -232,7 +327,22 @@ export default function HomePage() {
     setTopic(null);
     setProblem(null);
     setImageData(null);
+    setAutoSavedProblemId(null);
     setStage("input");
+  }
+
+  function updateProblem(next: ProblemText) {
+    setProblem(next);
+    if (!autoSavedProblemId || !topic) return;
+    void (async () => {
+      const existing = await getProblem(autoSavedProblemId);
+      if (!existing) return;
+      await saveProblem({
+        ...existing,
+        problem: next,
+        imageData,
+      });
+    })();
   }
 
   async function confirmSave(args: {
@@ -241,9 +351,13 @@ export default function HomePage() {
     folderId: string | null;
   }) {
     if (!problem || !topic) return;
+    const existing = autoSavedProblemId
+      ? await getProblem(autoSavedProblemId)
+      : undefined;
+    const savedId = autoSavedProblemId ?? uid();
     await saveProblem({
-      id: uid(),
-      createdAt: Date.now(),
+      id: savedId,
+      createdAt: existing?.createdAt ?? Date.now(),
       title: args.title,
       condition,
       topic,
@@ -252,9 +366,30 @@ export default function HomePage() {
       folderId: args.folderId,
       tags: args.tags,
     });
+    setAutoSavedProblemId(savedId);
     setSaveOpen(false);
     setError(null);
     alert("보관함에 저장되었습니다.");
+  }
+
+  async function createShare(title: string) {
+    if (!problem || !topic) return;
+    const res = await fetch("/api/share", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        title,
+        condition,
+        topic,
+        problem,
+        imageData,
+        sourceProblemId: autoSavedProblemId,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data?.error || "공유 링크 생성 실패");
+    const shared = data.shared;
+    setShareUrl(getShareUrl(shared.id));
   }
 
   return (
@@ -279,6 +414,7 @@ export default function HomePage() {
             gradeTopics={gradeTopics}
             gradeTopicsLoading={gradeTopicsLoading}
             gradeTopicsError={gradeTopicsError}
+            generatedTopicKeys={generatedTopicKeys}
           />
         )}
 
@@ -290,6 +426,7 @@ export default function HomePage() {
             onSelect={(t) => generateProblem(t)}
             onRegenerate={fetchTopics}
             loading={false}
+            generatedTopicKeys={generatedTopicKeys}
           />
         )}
 
@@ -298,13 +435,24 @@ export default function HomePage() {
             condition={condition}
             topic={topic}
             problem={problem}
-            onProblemChange={setProblem}
+            onProblemChange={updateProblem}
             imageData={imageData}
             imageLoading={imageLoading}
             onRegenerateImage={() =>
-              problem ? void generateImage(problem.imagePrompt) : undefined
+              problem && topic
+                ? void generateImage(problem.imagePrompt, undefined, {
+                    storedProblemId: autoSavedProblemId,
+                    problem,
+                    topic,
+                    condition,
+                  })
+                : undefined
             }
             onSave={() => setSaveOpen(true)}
+            onShare={() => {
+              setShareUrl(null);
+              setShareOpen(true);
+            }}
             onReset={reset}
           />
         )}
@@ -326,6 +474,14 @@ export default function HomePage() {
           ...(topic?.tags ?? []),
         ].filter(Boolean)}
         onConfirm={confirmSave}
+      />
+
+      <ShareDialog
+        open={shareOpen}
+        onClose={() => setShareOpen(false)}
+        defaultTitle={topic?.title ?? "공유 문제"}
+        shareUrl={shareUrl}
+        onCreate={createShare}
       />
     </div>
   );

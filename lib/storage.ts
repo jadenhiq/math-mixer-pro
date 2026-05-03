@@ -5,6 +5,7 @@ import type { Folder, StoredProblem } from "@/types";
 
 const DB_NAME = "math-mixer";
 const DB_VERSION = 1;
+export const RECENT_GENERATED_FOLDER_NAME = "최근 생성문항";
 
 async function getDb(): Promise<IDBPDatabase> {
   return openDB(DB_NAME, DB_VERSION, {
@@ -59,6 +60,14 @@ export async function createFolder(name: string): Promise<Folder> {
   const db = await getDb();
   await db.put("folders", folder);
   return folder;
+}
+
+export async function getOrCreateFolder(name: string): Promise<Folder> {
+  const trimmed = name.trim();
+  const folders = await listFolders();
+  const existing = folders.find((f) => f.name.trim() === trimmed);
+  if (existing) return existing;
+  return createFolder(trimmed);
 }
 
 export async function deleteFolder(id: string): Promise<void> {
